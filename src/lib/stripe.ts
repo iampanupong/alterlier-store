@@ -1,5 +1,6 @@
 import "server-only";
-import Stripe from "stripe";
+import type Stripe from "stripe";
+import { createStripe } from "@/lib/stripe-client";
 
 // Server-side Stripe client. Created lazily so `next build` doesn't need the key.
 // Use a restricted key (rk_…) with write access to Checkout Sessions.
@@ -10,7 +11,7 @@ export function getStripe(): Stripe {
   if (!client) {
     const key = process.env.STRIPE_SECRET_KEY;
     if (!key) throw new Error("STRIPE_SECRET_KEY is not set");
-    client = new Stripe(key, { apiVersion: "2026-11-18.endive" });
+    client = createStripe(key);
   }
   return client;
 }
