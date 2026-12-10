@@ -138,7 +138,10 @@ export async function startCheckoutAction(): Promise<CheckoutState> {
       try {
         await getStripe().checkout.sessions.expire(sessionId);
       } catch (expireError) {
+        // The session may still be payable, so keep the stock reserved. The order stays
+        // pending and `orders:sweep` releases it once its expiry has passed.
         console.error(`[checkout] could not expire session ${sessionId} for order ${orderId}`, expireError);
+        return fail("We couldn't start checkout. Please try again.");
       }
     }
     if (await releaseOrder(orderId, "canceled")) updateTag(CATALOG_TAG);

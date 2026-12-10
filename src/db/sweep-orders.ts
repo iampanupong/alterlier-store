@@ -9,8 +9,8 @@
 // catalogue revalidation; the cart and checkout always read live stock.
 
 import "dotenv/config";
-import Stripe from "stripe";
 import { endCheckout } from "@/lib/checkout";
+import { createStripe } from "@/lib/stripe-client";
 import { applyCheckoutSession, releaseOrder, stalePendingOrders } from "@/lib/orders";
 
 const GRACE_MS = 15 * 60 * 1000;
@@ -18,7 +18,7 @@ const GRACE_MS = 15 * 60 * 1000;
 async function main() {
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) throw new Error("STRIPE_SECRET_KEY is not set");
-  const stripe = new Stripe(key, { apiVersion: "2026-11-18.endive" });
+  const stripe = createStripe(key);
 
   const stale = await stalePendingOrders(new Date(Date.now() - GRACE_MS));
   console.log(`${stale.length} stale pending order(s)`);

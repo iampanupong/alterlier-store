@@ -35,7 +35,30 @@ export const auth = betterAuth({
   // Sign-in/up go through the rate-limited server actions in src/app/(auth)/actions.ts.
   // Close the HTTP doors so they can't be used to skip those limits. `auth.api.*` calls
   // are unaffected (disabledPaths only applies to HTTP requests).
-  disabledPaths: ["/sign-in/email", "/sign-up/email"],
+  // Everything else outside v1 (sign-up, sign-in, sign-out, get-session) is closed too,
+  // so it can't be used unthrottled or outside the documented scope.
+  disabledPaths: [
+    "/sign-in/email",
+    "/sign-up/email",
+    "/update-user",
+    "/change-password",
+    "/change-email",
+    "/delete-user",
+    "/list-sessions",
+    "/revoke-session",
+    "/revoke-sessions",
+    "/revoke-other-sessions",
+    "/request-password-reset",
+    "/reset-password",
+    "/verify-email",
+    "/send-verification-email",
+    "/link-social",
+    "/list-accounts",
+    "/unlink-account",
+    "/account-info",
+    "/get-access-token",
+    "/refresh-token",
+  ],
   advanced: {
     database: { generateId: "uuid" },
   },
