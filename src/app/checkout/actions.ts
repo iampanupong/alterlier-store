@@ -55,6 +55,9 @@ export async function startCheckoutAction(): Promise<CheckoutState> {
   const reconciled = reconcile(stored, live);
   const draft = buildOrderDraft(reconciled, live);
 
+  if (!draft.ok && draft.reason === "too_large") {
+    return fail("This order is over our online checkout limit. Please contact us to complete it.");
+  }
   if (!draft.ok) {
     // Writing the corrected cart re-renders the page with the changes highlighted.
     await writeStoredCart(toStored(reconciled));
@@ -83,6 +86,7 @@ export async function startCheckoutAction(): Promise<CheckoutState> {
   updateTag(CATALOG_TAG);
 
   let checkoutUrl: string;
+  let sessionId: string | undefined;
   try {
     const session = await getStripe().checkout.sessions.create(
       {
@@ -120,13 +124,23 @@ export async function startCheckoutAction(): Promise<CheckoutState> {
       },
       { idempotencyKey: `checkout-${orderId}` },
     );
+    sessionId = session.id;
     if (!session.url) throw new Error("Checkout Session has no URL");
-    await attachCheckoutSession(orderId, session.id);
+    if (!(await attachCheckoutSession(orderId, session.id))) {
+      throw new Error("Order is no longer pending; not attaching its Checkout Session");
+    }
     checkoutUrl = session.url;
   } catch (error) {
     console.error(`[checkout] could not start checkout for order ${orderId}`, error);
-    // shortcut: if Stripe created the session but attach failed, that session stays
-    // open until it expires; it can't be paid into a paid order (no session id match).
+    // Close the session before giving the stock back, so nobody can pay into an order
+    // that no longer holds its pieces (no webhook could match it to the order).
+    if (sessionId) {
+      try {
+        await getStripe().checkout.sessions.expire(sessionId);
+      } catch (expireError) {
+        console.error(`[checkout] could not expire session ${sessionId} for order ${orderId}`, expireError);
+      }
+    }
     if (await releaseOrder(orderId, "canceled")) updateTag(CATALOG_TAG);
     return fail("We couldn't start checkout. Please try again.");
   }

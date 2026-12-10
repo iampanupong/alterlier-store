@@ -40,9 +40,15 @@ export type OrderLine = {
   image: { src: string; alt: string };
 };
 
+/**
+ * Largest order total we accept, in cents. Stripe caps a USD charge at $999,999.99, and
+ * this also keeps `total_cents` (int4) and every line's unit price well within range.
+ */
+export const MAX_ORDER_CENTS = 99_999_999;
+
 export type OrderDraft =
   | { ok: true; lines: OrderLine[]; subtotalCents: number; totalCents: number }
-  | { ok: false; reason: "empty" | "changed" };
+  | { ok: false; reason: "empty" | "changed" | "too_large" };
 
 /**
  * Turns a reconciled cart into order lines. Refuses when anything changed since the
@@ -72,6 +78,8 @@ export function buildOrderDraft(
   if (lines.length === 0) return { ok: false, reason: "empty" };
 
   const subtotalCents = lines.reduce((sum, l) => sum + l.unitPriceCents * l.quantity, 0);
+  // Unit prices are non-negative, so a total under the cap means every line is too.
+  if (subtotalCents > MAX_ORDER_CENTS) return { ok: false, reason: "too_large" };
   return { ok: true, lines, subtotalCents, totalCents: subtotalCents };
 }
 

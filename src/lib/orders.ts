@@ -76,11 +76,14 @@ export async function createPendingOrder(input: {
   }
 }
 
-export async function attachCheckoutSession(orderId: string, sessionId: string) {
-  await db
+/** Links the Checkout Session to its order. False if the order is no longer pending. */
+export async function attachCheckoutSession(orderId: string, sessionId: string): Promise<boolean> {
+  const updated = await db
     .update(orders)
     .set({ stripeCheckoutSessionId: sessionId })
-    .where(and(eq(orders.id, orderId), eq(orders.status, "pending")));
+    .where(and(eq(orders.id, orderId), eq(orders.status, "pending")))
+    .returning({ id: orders.id });
+  return updated.length > 0;
 }
 
 /**
@@ -134,10 +137,11 @@ function shippingFrom(session: Stripe.Checkout.Session): ShippingAddress | null 
 export type ApplyResult = { order: Order | null; outcome: ReturnType<typeof decidePayment> };
 
 /**
- * Applies the Checkout Session from a signature-verified webhook event
- * (`checkout.session.completed` / `async_payment_succeeded`). This is the only path to
- * `paid` or `processing`: call it from the webhook alone, never from a redirect or
- * anything the browser sent. Idempotent: the conditional updates only move an order
+ * Applies a Checkout Session we can trust: one from a signature-verified webhook event
+ * (`checkout.session.completed` / `async_payment_succeeded`), or one the server just
+ * retrieved from Stripe with its secret key (the `orders:sweep` recovery for missed
+ * webhooks). This is the only path to `paid` or `processing`. Never pass it a session
+ * id or object that came from a redirect or anything else the browser sent. Idempotent: the conditional updates only move an order
  * forward, so redeliveries and out-of-order events are no-ops.
  */
 export async function applyCheckoutSession(session: Stripe.Checkout.Session): Promise<ApplyResult> {

@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 import { reconcile, type StockInfo } from "./cart-model";
 import {
   buildOrderDraft,
+  MAX_ORDER_CENTS,
   decidePayment,
   sourcesOf,
   TRANSITIONS,
@@ -67,6 +68,18 @@ describe("buildOrderDraft", () => {
       ok: false,
       reason: "empty",
     });
+  });
+
+  test("accepts a total exactly at the Stripe cap", () => {
+    const products = live([[A, 5, MAX_ORDER_CENTS]]);
+    assert.ok(buildOrderDraft(reconcile([{ id: A, q: 1 }], products), products).ok);
+  });
+
+  test("refuses a total above the Stripe cap (also guards int4 overflow)", () => {
+    const products = live([[A, 99, 999_999_999], [B, 5, 1]]);
+    for (const cart of [[{ id: A, q: 3 }], [{ id: B, q: 1 }, { id: A, q: 1 }]]) {
+      assert.deepEqual(buildOrderDraft(reconcile(cart, products), products), { ok: false, reason: "too_large" });
+    }
   });
 });
 
