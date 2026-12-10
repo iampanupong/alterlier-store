@@ -4,7 +4,7 @@
 // Callers invalidate CATALOG_TAG after a successful write.
 
 import "server-only";
-import { and, asc, between, eq, sql } from "drizzle-orm";
+import { and, asc, eq, gte, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { categories, products } from "@/db/catalog";
 import {
@@ -136,7 +136,9 @@ export type AdjustStockResult =
 /**
  * Adds or removes units relative to the current stock in one atomic statement, so it
  * composes with concurrent checkout reservations and releases instead of conflicting
- * with them. Refuses (writes nothing) if the result would leave 0…LIMITS.stock; the
+ * with them. Refuses (writes nothing) if a removal would go below 0 or an addition above
+ * LIMITS.stock. Only the bound the change moves towards is checked, because released
+ * reservations can leave stock above LIMITS.stock and removals must still work then; the
  * `products_stock_quantity_check` constraint remains the final backstop.
  */
 export async function adjustStock({ productId, delta }: AdjustStockInput): Promise<AdjustStockResult> {
@@ -144,7 +146,7 @@ export async function adjustStock({ productId, delta }: AdjustStockInput): Promi
   const rows = await db
     .update(products)
     .set({ stockQuantity: next })
-    .where(and(eq(products.id, productId), between(next, 0, LIMITS.stock)))
+    .where(and(eq(products.id, productId), delta < 0 ? gte(next, 0) : lte(next, LIMITS.stock)))
     .returning({ quantity: products.stockQuantity });
   if (rows[0]) return { ok: true, quantity: rows[0].quantity };
 

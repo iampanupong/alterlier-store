@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { updateStockAction, type StockFormState } from "@/app/admin/products/actions";
 import { LIMITS } from "@/lib/admin-model";
 
@@ -23,8 +23,15 @@ export function StockForm({
   const [state, formAction, pending] = useActionState<StockFormState, FormData>(updateStockAction, {
     status: "idle",
   });
-  // After a save or a conflict, the server's latest quantity is the new baseline.
-  const expected = state.current ?? quantity;
+  // The baseline is whichever server value arrived most recently: this form's own
+  // response (save or conflict), or a re-render with a new `quantity` (e.g. after an
+  // "Add / remove" on the same row). Tracked during render, not in an effect.
+  const [baseline, setBaseline] = useState({ quantity, current: state.current, expected: quantity });
+  let expected = baseline.expected;
+  if (quantity !== baseline.quantity || state.current !== baseline.current) {
+    expected = state.current !== baseline.current && state.current !== undefined ? state.current : quantity;
+    setBaseline({ quantity, current: state.current, expected });
+  }
   const inputId = `stock-${productId}`;
   const messageId = `${inputId}-message`;
 
